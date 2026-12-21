@@ -1,5 +1,30 @@
 # Mando Play Music handoff
 
+## Project direction · 2026-12-20
+
+The owner selected **Rust Native** as the primary Mando Play Music application.
+Use `native/` for ongoing development, testing and releases. Use the version in
+`native/Cargo.toml` when reporting the current app version.
+
+Preserve **Electron 0.8.8** as a legacy reference for behavior and feature
+comparisons. Native changes do not need parallel Electron updates. This decision
+changes development priorities only. Both implementations remain available.
+
+## Rust Native player
+
+[Native guide and validation](native/README.md) · [Manifest](native/Cargo.toml)
+
+- **0.9.0** in Cargo.toml and the Native guide. Local standalone and setup
+  executables exist in `release/`. Native uses its own profile under
+  `%LOCALAPPDATA%\MandoNative`. Do not assume Electron settings or packs migrate.
+- Under `native/src/`, start with `main.rs` and `ui.rs` for the player,
+  `library.rs`, `organize.rs` and `art.rs` for collections, imports and covers,
+  and `audio.rs`, `stream.rs` and `spatial.rs` for playback, surround,
+  ambisonic headphones and optional local OpenTrack input.
+- Butterchurn uses WebView2 by default with Lactea fallback. See `bridge.rs`,
+  `milk.rs` and `studio.rs` for visualizer work. Follow the Native guide for
+  renderer tests and isolated smoke profiles. Rebuild without smoke for shipping.
+
 ## Player architecture
 
 Electron 0.8.8 and Rust Native 0.9.0 are separate Windows applications with
@@ -31,12 +56,12 @@ Git's whitespace check flagged an existing extra blank line at the end of
 The Electron checkpoint included the 0.8.8 features but retained 0.8.7 in
 the package and lockfile. The archived Windows package identified itself as
 0.8.8. The manifest, lockfile, README and changelog now agree with that build.
-Before the next Windows build, update both manifests together, check the setup
+For a future Electron release, update both Electron manifests, check the setup
 and portable names in the README, and move completed changes out of Unreleased.
 The About dialog uses Electron's app.getVersion(). The packaged test script
 selects a versioned build using package.json.
 
-## Electron and browser player
+## Legacy Electron reference and browser player
 
 [README](README.md) · [Changelog](CHANGELOG.md) · [Scripts](package.json)
 
@@ -59,21 +84,6 @@ selects a versioned build using package.json.
   `desktop/preload.cjs` for Windows integration, and `desktop/library.mjs`
   and `desktop/artwork.mjs` for scanning and covers. Run `npm run dev` for
   the browser or `npm run desktop` for Electron from the repository root.
-
-## Rust Native player
-
-[Native guide and validation](native/README.md) · [Manifest](native/Cargo.toml)
-
-- **0.9.0** in Cargo.toml and the Native guide. Local standalone and setup
-  executables exist in `release/`. Native uses its own profile under
-  `%LOCALAPPDATA%\MandoNative`. Do not assume Electron settings or packs migrate.
-- Under `native/src/`, start with `main.rs` and `ui.rs` for the player,
-  `library.rs`, `organize.rs` and `art.rs` for collections, imports and covers,
-  and `audio.rs`, `stream.rs` and `spatial.rs` for playback, surround,
-  ambisonic headphones and optional local OpenTrack input.
-- Butterchurn uses WebView2 by default with Lactea fallback. See `bridge.rs`,
-  `milk.rs` and `studio.rs` for visualizer work. Follow the Native guide for
-  renderer tests and isolated smoke profiles. Rebuild without smoke for shipping.
 
 ## Verification at review
 

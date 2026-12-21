@@ -4,11 +4,14 @@ At the start of each project conversation, read [HANDOFF.md](HANDOFF.md) and che
 `git status -sb` and `git log -3 --oneline`. Compare the notes with the working tree,
 including untracked files. Preserve work already in progress.
 
-Identify the player from the request and files. Native builds embed JavaScript
-from the root dependencies. Check native/src/bridge.rs before removing them.
-Read [README.md](README.md) for
-Electron or [native/README.md](native/README.md) for Rust. If the target matters
-and remains ambiguous, clarify before changing either player.
+**Rust Native is the primary application.** Default to `native/` for new features,
+fixes, tests, builds and releases when the user says "Mando" or "the app".
+Start with [the Native guide](native/README.md) and `native/Cargo.toml`.
+
+Keep Electron as a legacy reference for behavior and feature comparisons.
+Only target Electron or the browser player when requested. See the
+[root README](README.md) for those workflows. Native builds embed JavaScript
+from the root dependencies. Check `native/src/bridge.rs` before removing them.
 
 Before finishing work that changes project state or decisions, refresh HANDOFF.md.
 
