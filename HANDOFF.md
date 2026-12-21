@@ -10,6 +10,12 @@ Preserve **Electron 0.8.8** as a legacy reference for behavior and feature
 comparisons. Native changes do not need parallel Electron updates. This decision
 changes development priorities only. Both implementations remain available.
 
+## Parity review · 2026-12-20
+
+See [Native vs Electron](NATIVE-PARITY.md) for source findings and test cases.
+Start with Explorer file persistence and queue scope, then genre filtering.
+These are recommendations. No player code changed or runtime tests ran in this review.
+
 ## Rust Native player
 
 [Native guide and validation](native/README.md) · [Manifest](native/Cargo.toml)
