@@ -1,11 +1,14 @@
 # Mando Play Music handoff
 
-Updated 2026-12-20 (Windows local date). Both players were checkpointed
-locally on `main` at the user's request. No push or release was requested.
+Both player checkpoints and the initial handoff were pushed to
+[GitHub main](https://github.com/thedoghouse-dev/mando-playmusic/tree/main).
+Verified on 2026-12-20 (Windows local date) that the remote branch matched
+local `main` at `bfcedd0`. This push did not publish a release.
 
 - `5647744` captures the Electron changes, including the EQ and import tests.
 - `ccb4fd4` adds Native, including bundled assets, licenses, Cargo.lock and
   audio fixtures. This commit contains both players.
+- `bfcedd0` adds AGENTS.md and HANDOFF.md.
 
 Build output in `native/target/`, `dist/` and `release/` is ignored.
 The test results below predate the commits. The checkpoint changed no app code.
