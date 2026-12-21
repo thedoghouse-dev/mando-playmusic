@@ -13,14 +13,43 @@ changes development priorities only. Both implementations remain available.
 ## Parity review · 2026-12-20
 
 See [Native vs Electron](NATIVE-PARITY.md) for source findings and test cases.
-Start with Explorer file persistence and queue scope, then genre filtering.
-These are recommendations. No player code changed or runtime tests ran in this review.
+The report and handoff were pushed to GitHub main in `060ec02`. The report
+records 0.9.0 behavior. See below for changes since that review.
+
+## Native 0.9.1 packaged · 2026-12-20
+
+- Explorer startup and forwarded file selections use a temporary queue independent
+  of saved roots and background scans. Explicit Add files, Add folder and drops
+  still persist. Sources lets users remove old entries without deleting music.
+  Older settings cannot distinguish intentional additions from accidental ones.
+- Shuffle off restores the original queue even after changing views. Play all
+  disables shuffle. Continuous shuffle at the end of a queue remains undecided.
+- Run `cargo test --locked --release --offline` from native. 21 passed including
+  three library and queue regressions, 11 ignored. Formatting passed.
+  The offline release build succeeded. Windows reports product and file version
+  0.9.1 for `native/target/release/mando-native.exe`.
+- Verified GitHub main contains `b99e7dd` (source) and `ca4a01d` (Windows x64
+  packages). See [standalone](release/Mando-Play-Music-Native-0.9.1.exe),
+  [installer](release/Mando-Play-Music-Native-0.9.1-Setup.exe) and
+  [SHA-256 checksums](release/Mando-Play-Music-Native-0.9.1-SHA256.txt).
+  Both binaries are unsigned. No separate GitHub Release was created.
+- Desktop checks used generated WAV files and disposable profiles. The smoke
+  build passed playback, EQ, seek and visualizer checks. The regular build
+  played only selected files on cold launch and second-instance forwarding.
+  Next, Previous, shuffle, Play all and Sources removal worked. The removed
+  file remained on disk. Restarting the packaged standalone restored just the
+  retained library track. Fixed and verified singular track and song labels.
+- Both executables report 0.9.1. Extracted the NSIS installer and verified the
+  player matches the standalone byte for byte. NSIS warned about missing
+  LegalCopyright metadata. Installation, uninstall and shell registration
+  remain untested. File opening used the executable arguments directly.
+- Suggested next parity work is multi-genre filtering and album browsing.
 
 ## Rust Native player
 
 [Native guide and validation](native/README.md) · [Manifest](native/Cargo.toml)
 
-- **0.9.0** in Cargo.toml and the Native guide. Local standalone and setup
+- **0.9.1** in Cargo.toml and the Native guide. The 0.9.1 standalone and setup
   executables exist in `release/`. Native uses its own profile under
   `%LOCALAPPDATA%\MandoNative`. Do not assume Electron settings or packs migrate.
 - Under `native/src/`, start with `main.rs` and `ui.rs` for the player,
@@ -33,7 +62,7 @@ These are recommendations. No player code changed or runtime tests ran in this r
 
 ## Player architecture
 
-Electron 0.8.8 and Rust Native 0.9.0 are separate Windows applications with
+Electron 0.8.8 and Rust Native 0.9.1 are separate Windows applications with
 independent profiles and versions. The root Electron app shares its UI with
 the browser player. Changes there do not automatically carry over to Native.
 
@@ -53,7 +82,7 @@ No GitHub release was published as part of these updates.
 - `bfcedd0` adds AGENTS.md and HANDOFF.md.
 - `4317410` aligns Electron metadata and documentation with 0.8.8.
 
-Build output in `native/target/`, `dist/` and `release/` is ignored.
+Build output is ignored by default. The three 0.9.1 files linked above are tracked.
 Git's whitespace check flagged an existing extra blank line at the end of
 `native/Cargo.toml`, preserved in the snapshot.
 
@@ -91,7 +120,7 @@ selects a versioned build using package.json.
   and `desktop/artwork.mjs` for scanning and covers. Run `npm run dev` for
   the browser or `npm run desktop` for Electron from the repository root.
 
-## Verification at review
+## Historical verification at the 0.9.0 review
 
 | Working directory | Command | Result |
 | --- | --- | --- |

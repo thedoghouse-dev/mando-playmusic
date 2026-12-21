@@ -13,6 +13,10 @@ Only target Electron or the browser player when requested. See the
 [root README](README.md) for those workflows. Native builds embed JavaScript
 from the root dependencies. Check `native/src/bridge.rs` before removing them.
 
+For Native desktop validation, use an isolated LOCALAPPDATA and generated audio.
+Rebuild without the smoke feature before packaging. Compare the installer payload
+with the standalone and refresh checksums if a tracked package changes.
+
 Before finishing work that changes project state or decisions, refresh HANDOFF.md.
 
 - Date the snapshot and identify the affected player and files.
