@@ -1,0 +1,2 @@
+96fafeddf7c104250fe1ca493835c5a09d3e02fcc8bc7ead9503114ae5a66fe1  Mando-Play-Music-Native-0.9.1.exe
+235db5e6e3de894b7409490438f76ba73cfffb551bc2a5b29813b31c49d40622  Mando-Play-Music-Native-0.9.1-Setup.exe
