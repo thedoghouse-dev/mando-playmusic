@@ -5,9 +5,14 @@ versions before this repository's initial commit do not have separate Git commit
 
 ## Unreleased
 
-Record changes made after 0.8.7 here. When publishing a release, move its entries
+Record changes made after 0.8.8 here. When publishing a release, move its entries
 under a heading matching the version in package.json.
 
+## 0.8.8
+
+### Added
+
+- Six-band equalizer with presets, custom levels, bypass, reset and saved settings in Electron and the browser.
 - Added Windows folder imports into the current library with naming previews, verified copies, duplicate/conflict handling, progress, Stop, and retry support.
 - Imports organize artist/album/track names, preserve source music and usable artwork, and optionally find missing covers for imported albums.
 
