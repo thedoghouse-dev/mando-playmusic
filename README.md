@@ -6,8 +6,8 @@ A standalone local music player with MilkDrop-compatible visualizations, powered
 
 Builds are generated locally in `release/`; installers and other build outputs are excluded from Git:
 
-- **Mando-Play-Music-0.8.6-Setup.exe** — installs for your Windows user, with Start menu and desktop shortcuts. Includes an uninstaller and a choice of installation folder.
-- **Mando-Play-Music-0.8.6-Portable.exe** — double-click to run without installing. Keep this executable wherever you like.
+- **Mando-Play-Music-0.8.7-Setup.exe** — installs for your Windows user, with Start menu and desktop shortcuts. Includes an uninstaller and a choice of installation folder.
+- **Mando-Play-Music-0.8.7-Portable.exe** — double-click to run without installing. Keep this executable wherever you like.
 
 Requires 64-bit Windows 10 or later. The release is unsigned; Windows may show an unknown-publisher prompt.
 
@@ -15,8 +15,21 @@ Choose **Open music folder** (or **File → Open music folder**, Ctrl+O). Subfol
 
 Favorites, volume, and the saved folder are stored in your Windows app-data profile, independently from the browser version. Portable refers to installation-free launch; preferences still live in the Windows user profile.
 
+Right-click an audio file in Explorer and choose **Open with → Mando Play Music** to start playing immediately, including files outside your music folder. This also works while Mando is running. Opened files are available for this session; your saved music folder stays the same. Install the latest setup to register the supported audio formats in Windows.
+
+## Import an existing collection
+
+In the Windows app, first open the music folder you want to use as your library. Choose **Import into library** in the sidebar or File menu, then select the source collection folder. Review the destination, file count, and sample names, then choose **Copy into library**.
+
+Imports use `Artist / Album / 01 - Title.ext`. Album-artist, album, title, disc, and track tags take priority; absent tags fall back to the artist/album folders and filename. Multidisc albums use Disc 1, Disc 2 subfolders. Tracks with no number use their title alone. Windows-invalid filename characters are replaced.
+
+Original music stays in place and audio bytes and tags are unchanged. Copies are verified with SHA-256. Identical files at the organized destination are skipped; a different recording with the same filename gets a numbered suffix. Existing library tracks are not reorganized. Stop finishes the current file; importing again skips completed copies. Unreadable files and copy errors are listed in the results. Non-audio companion files are excluded.
+
+Usable source artwork is normalized into a local cover.png for each imported album/disc folder without overwriting an existing cover.png. **Find missing covers after copying** is enabled by default and can be unchecked for an offline import. It reuses the exact-match cover search for imported albums only; ambiguous matches remain available for manual search. Cover search failures do not undo copied music. Downloaded covers are saved in Mando's local profile.
+
 ## Features
 
+- Open **EQ** beside Help to adjust six bands or choose a preset. Switch EQ off to hear the original mix without losing your settings. Changes are saved on this device.
 - Local folder playback, search, sorting, favorites, shuffle, repeat, seeking, and volume.
 - Album artwork, embedded file tags, album browsing, and saved playlists with editable playback order.
 - Genre sorting and filtering, with Play genre and Shuffle genre restricted to matching songs.

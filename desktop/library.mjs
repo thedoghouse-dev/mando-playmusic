@@ -35,6 +35,24 @@ export async function scanFolder(root) {
   }));
   return { library: { name: path.basename(canonicalRoot), tracks, skipped: skipped.length }, allowed };
 }
+// Only explicitly opened audio files receive stream tokens; never scan their siblings.
+export async function readAudioFiles(files) {
+  const tracks=[],allowed=new Map(),seen=new Set();let skipped=0;
+  for(const input of files){
+    if(typeof input!=='string'||input.startsWith('-')||!audioExtensions.test(input))continue;
+    try{
+      const file=await realpath(input);
+      if(!audioExtensions.test(file)||!(await stat(file)).isFile())throw Error('Unavailable audio file');
+      const identity=process.platform==='win32'?file.toLowerCase():file;
+      if(seen.has(identity))continue;seen.add(identity);
+      const token=randomUUID();allowed.set(token,file);
+      let metadata={};try{metadata=metadataFields(await parseFile(file,{skipCovers:true,duration:false}));}catch{}
+      metadata.artworkUrl=`mando://artwork/${token}`;
+      tracks.push({name:path.basename(file),path:file.split(path.sep).join('/'),url:`mando://music/${token}`,metadata});
+    }catch{skipped++;}
+  }
+  return {library:{tracks,skipped},allowed};
+}
 export function parseRange(header, size) {
   if (!header) return null;
   const match = /^bytes=(\d*)-(\d*)$/.exec(header);

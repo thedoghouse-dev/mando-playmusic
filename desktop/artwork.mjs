@@ -1,7 +1,7 @@
 import { readdir, lstat, readFile } from 'node:fs/promises';
 import path from 'node:path';
 const maxBytes = 20 * 1024 * 1024;
-const coverNames = ['folder.jpg', 'cover.jpg', 'front.png'];
+const coverNames = ['folder.jpg', 'cover.jpg', 'cover.png', 'front.png'];
 export function createArtworkLoader({parseFile, selectCover, nativeImage, downloaded = async () => null}) {
   const tracks = new Map(), folders = new Map();
   function thumbnail(bytes) {

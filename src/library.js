@@ -1,11 +1,13 @@
 export const AUDIO_EXTENSIONS = /\.(mp3|wav|ogg|oga|flac|m4a|aac|opus|webm|aiff?)$/i;
 export function trackFromFile(file, path = file.webkitRelativePath || file.name) {
   const parts = path.split('/');
+  const discFolder = /^disc\s*(\d+)$/i.exec(parts.at(-2));
+  const albumOffset = discFolder && parts.length >= 4 ? 1 : 0;
   const stem = file.name.replace(/\.[^.]+$/, '').replace(/^\d+[.\s_-]+/, '');
   const split = stem.indexOf(' - ');
   return { id: path, file, path, title: split > 0 ? stem.slice(split + 3) : stem,
-    artist: split > 0 ? stem.slice(0, split) : parts.length > 2 ? parts.at(-3) : 'Unknown artist',
-    album: parts.length > 1 ? parts.at(-2) : 'Local collection', format: file.name.split('.').at(-1).toUpperCase(), trackNumber: Number(/^([0-9]+)[.\s_-]+/.exec(file.name)?.[1]) || undefined, genre:'', duration: null };
+    artist: split > 0 ? stem.slice(0, split) : parts.length > 2 ? parts.at(-3-albumOffset) || 'Unknown artist' : 'Unknown artist',
+    discNumber: discFolder ? Number(discFolder[1]) : undefined, album: parts.length > 1 ? parts.at(-2-albumOffset) : 'Local collection', format: file.name.split('.').at(-1).toUpperCase(), trackNumber: Number(/^([0-9]+)[.\s_-]+/.exec(file.name)?.[1]) || undefined, genre:'', duration: null };
 }
 export function formatTime(seconds) {
   if (!Number.isFinite(seconds)) return '0:00';
@@ -19,6 +21,14 @@ export function nextIndex(length, current, direction, shuffle, random = Math.ran
   if (!length) return -1;
   if (shuffle && length > 1) return (Math.max(0, current) + 1 + Math.floor(random() * (length - 1))) % length;
   return (current + direction + length) % length;
+}
+export function shuffledTracks(tracks, random = Math.random) {
+  const queue = [...tracks];
+  for (let i = queue.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [queue[i], queue[j]] = [queue[j], queue[i]];
+  }
+  return queue;
 }
 
 const libraryCollator=new Intl.Collator(undefined,{numeric:true,sensitivity:'base'});

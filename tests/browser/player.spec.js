@@ -23,6 +23,28 @@ test('local file playback, MilkDrop, favorites, searching and controls', async (
  await page.locator('#volume').fill('0.25');await expect(page.locator('#volume')).toHaveValue('0.25');
  await page.screenshot({path:'test-results/desktop.png',fullPage:true});expect(errors).toEqual([]);
 });
+test('Play with no selection starts a random full-library queue and resumes it',async({page})=>{
+ await page.goto('/');
+ await page.locator('#play').click();
+ await expect(page.locator('#now-title')).toHaveText('A little silence, for now.');
+ await page.locator('#file-input').setInputFiles(['Alpha','Bravo','Charlie'].map(name=>({name:name+'.wav',mimeType:'audio/wav',buffer:wav()})));
+ await expect(page.locator('.track-row')).toHaveCount(3);
+ await page.evaluate(()=>{Math.random=()=>0;});
+ await page.locator('#play').click();
+ await expect(page.locator('#now-title')).toHaveText('Bravo');
+ await expect(page.locator('#play')).toHaveAttribute('aria-label','Pause');
+ await page.locator('#play').click();
+ await page.locator('#play').click();
+ await expect(page.locator('#now-title')).toHaveText('Bravo');
+ await page.locator('#next').click();
+ await expect(page.locator('#now-title')).toHaveText('Charlie');
+ await expect(page.locator('#now-title')).toHaveText('Alpha',{timeout:10000});
+ await page.locator('#play').click();
+ await page.getByRole('button',{name:'Play Bravo',exact:true}).click();
+ await page.locator('#next').click();
+ await expect(page.locator('#now-title')).toHaveText('Charlie');
+});
+
 test('demo and mobile layout',async({page})=>{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.setViewportSize({width:390,height:844});await page.goto('/');
  await page.locator('#demo').click();await expect(page.locator('#now-title')).toHaveText('Midnight signal');await expect(page.locator('#milkdrop')).toHaveClass('ready',{timeout:45000});

@@ -1,0 +1,18 @@
+#equalizer { width:auto; gap:6px; font-size:11px; font-weight:600 }
+#equalizer.active { background:#c2ed9112 }
+#eq-dialog { width:min(490px,94vw); padding:clamp(16px,4vw,26px) }
+#eq-dialog .dialog-heading { margin-bottom:14px }
+.eq-toolbar, .eq-footer { display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:12px }
+.eq-toolbar label { display:flex; align-items:center; gap:8px; cursor:pointer }
+.eq-toolbar input { margin:0; accent-color:var(--green); width:16px; height:16px }
+.eq-toolbar select { width:45%; font-size:12px; color:#dbe4d3 }
+.eq-bands {
+  display:grid; grid-template-columns:repeat(6,1fr); margin:20px 0; padding:16px 0;
+  background:linear-gradient(#ffffff25,#ffffff25) center / 90% 1px no-repeat #10170e;
+  border:1px solid var(--border); border-radius:8px; font-size:12px; font-variant-numeric:tabular-nums
+}
+.eq-bands label { display:grid; justify-items:center; gap:12px; color:#b9c8ad }
+.eq-bands output { color:var(--green) }
+.eq-bands input[type=range] { writing-mode:vertical-lr; direction:rtl; height:clamp(100px,24vh,180px); width:24px }
+.eq-footer { color:#a3b297; font-size:11px }
+.eq-footer button { white-space:nowrap }

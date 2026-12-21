@@ -5,8 +5,18 @@ versions before this repository's initial commit do not have separate Git commit
 
 ## Unreleased
 
-Record changes made after 0.8.6 here. When publishing a release, move its entries
+Record changes made after 0.8.7 here. When publishing a release, move its entries
 under a heading matching the version in package.json.
+
+- Added Windows folder imports into the current library with naming previews, verified copies, duplicate/conflict handling, progress, Stop, and retry support.
+- Imports organize artist/album/track names, preserve source music and usable artwork, and optionally find missing covers for imported albums.
+
+## 0.8.7
+
+### Added
+
+- Explorer Open with starts playback of audio files anywhere on disk, on launch or in the running player.
+- Session-only external tracks preserve the saved music folder, with Windows audio file associations and queued startup handling.
 
 ## 0.8.6
 

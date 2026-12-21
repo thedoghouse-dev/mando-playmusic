@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { trackFromFile, filterTracks, formatTime, nextIndex, AUDIO_EXTENSIONS } from '../src/library.js';
+import { trackFromFile, filterTracks, formatTime, nextIndex, AUDIO_EXTENSIONS, shuffledTracks } from '../src/library.js';
 test('imports nested artist/album folders and strips track numbers', () => {
  const track = trackFromFile({name:'03 - Night Drive.flac'},'Music/An Artist/An Album/03 - Night Drive.flac');
  assert.equal(track.title,'Night Drive'); assert.equal(track.artist,'An Artist'); assert.equal(track.album,'An Album'); assert.equal(track.format,'FLAC');
@@ -19,4 +19,20 @@ test('shuffle avoids replaying current track and handles empty libraries', () =>
 });
 test('formats durations and limits imports to audio extensions',()=>{
  assert.equal(formatTime(125.9),'2:05'); assert.equal(formatTime(Infinity),'0:00'); assert.equal(AUDIO_EXTENSIONS.test('track.FLAC'),true); assert.equal(AUDIO_EXTENSIONS.test('cover.jpg'),false);
+});
+
+test('random queues contain every track once without changing library order',()=>{
+ const tracks=[{id:'a'},{id:'b'},{id:'c'},{id:'d'}];
+ assert.deepEqual(shuffledTracks(tracks,()=>0),[tracks[1],tracks[2],tracks[3],tracks[0]]);
+ assert.deepEqual(tracks.map(track=>track.id),['a','b','c','d']);
+ const orders=new Set();
+ for(const first of [0,1,2,3])for(const second of [0,1,2])for(const third of [0,1]){
+  const draws=[first/4,second/3,third/2];
+  const queue=shuffledTracks(tracks,()=>draws.shift());
+  assert.equal(new Set(queue).size,tracks.length);
+  orders.add(queue.map(track=>track.id).join(''));
+ }
+ assert.equal(orders.size,24);
+ assert.deepEqual(shuffledTracks([]),[]);
+ assert.deepEqual(shuffledTracks([tracks[0]]),[tracks[0]]);
 });

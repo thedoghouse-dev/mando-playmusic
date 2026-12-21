@@ -13,11 +13,23 @@ const testProfile = process.env.MANDO_TEST_PROFILE;
 if (testProfile) app.setPath('userData', testProfile);
 const singleInstance = app.requestSingleInstanceLock();
 if (!singleInstance) app.quit();
-app.on('second-instance', () => { if (window) { if(window.isMinimized()) window.restore(); window.show(); window.focus(); } });
+let rendererReady=false, openFiles, opening=Promise.resolve();
+const pendingFiles=[...process.argv.slice(app.isPackaged?1:2)];
+function queueFiles(files){pendingFiles.push(...files);flushFiles();}
+function flushFiles(){
+  if(!rendererReady||!openFiles||!pendingFiles.length)return;
+  const files=pendingFiles.splice(0);
+  opening=opening.then(()=>openFiles(files)).catch(error=>console.error('Could not open audio:',error));
+}
+app.on('second-instance', (_event,argv,cwd) => {
+  queueFiles(argv.slice(app.isPackaged?1:2).filter(arg=>!arg.startsWith('-')).map(arg=>path.resolve(cwd,arg)));
+  if (window) { if(window.isMinimized()) window.restore(); window.show(); window.focus(); }
+});
+app.on('open-file',(event,file)=>{event.preventDefault();queueFiles([file]);});
 function command(name) { window?.webContents.send('player:command', name); }
 const contentTypes = { '.mp3':'audio/mpeg','.wav':'audio/wav','.ogg':'audio/ogg','.oga':'audio/ogg','.flac':'audio/flac','.m4a':'audio/mp4','.aac':'audio/aac','.opus':'audio/ogg','.webm':'audio/webm','.aif':'audio/aiff','.aiff':'audio/aiff' };
 async function main() {
-  const { scanFolder, parseRange } = await import('./library.mjs');
+  const { scanFolder, readAudioFiles, parseRange } = await import('./library.mjs');
   const { parseFile, selectCover } = await import('music-metadata');
   const { createArtworkLoader } = await import('./artwork.mjs');
   const { createCoverService } = await import('./cover-downloads.mjs');
@@ -45,6 +57,12 @@ async function main() {
   }
   function trusted(event) { if (event.sender !== window?.webContents || event.senderFrame !== event.sender.mainFrame || event.senderFrame?.url !== 'mando://app/index.html') throw new Error('Unauthorized request'); }
   async function serialize(operation) { if (folderOperation) return null; folderOperation = operation(); try { return await folderOperation; } finally { folderOperation = null; } }
+  openFiles=async files=>{
+    const result=await readAudioFiles(files);
+    for(const [token,file] of result.allowed)allowedFiles.set(token,file);
+    if(window&&!window.isDestroyed())window.webContents.send('player:files',result.library);
+  };
+  ipcMain.handle('player:ready',event=>{trusted(event);rendererReady=true;flushFiles();});
   ipcMain.handle('library:choose', async event => {
     trusted(event);
     return serialize(async () => {
@@ -57,6 +75,34 @@ async function main() {
     });
   });
   ipcMain.handle('library:restore', async event => { trusted(event); return serialize(async () => { const root = await savedFolder(); return root ? importFolder(root) : null; }); });
+  const {planImport,executeImport}=await import('./import-library.mjs');
+  let pendingImport,stopImport=false;
+  ipcMain.handle('library:plan-import',async event=>{
+    trusted(event);
+    return serialize(async()=>{
+      pendingImport=null;
+      const destination=await savedFolder();
+      if(!destination)throw Error('Open your destination music folder first, then choose Import into library.');
+      const picked=await dialog.showOpenDialog(window,{title:'Choose the music folder to copy into your library',properties:['openDirectory']});
+      if(picked.canceled||!picked.filePaths.length)return null;
+      pendingImport=await planImport(picked.filePaths[0],destination);
+      return {source:pendingImport.source,destination:pendingImport.destination,total:pendingImport.entries.length,skipped:pendingImport.skipped,samples:pendingImport.entries.slice(0,12).map(entry=>entry.relative)};
+    });
+  });
+  ipcMain.handle('library:stop-import',event=>{trusted(event);stopImport=true;});
+  ipcMain.handle('library:run-import',event=>{
+    trusted(event);
+    return serialize(async()=>{
+      if(!pendingImport)throw Error('Choose a source folder again.');
+      const plan=pendingImport;pendingImport=null;stopImport=false;
+      if(await fsp.realpath(await savedFolder())!==plan.destination)throw Error('Your music folder changed. Close this dialog and import again.');
+      const summary=await executeImport(plan,{stopped:()=>stopImport,artwork,onProgress:progress=>window?.webContents.send('library:import-progress',progress)});
+      const imported=new Set(summary.paths);delete summary.paths;
+      const library=await importFolder(plan.destination);
+      const importedUrls=[...allowedFiles].filter(([,file])=>imported.has(file)).map(([token])=>'mando://music/'+token);
+      return {library,summary,importedUrls};
+    });
+  });
   function coverFiles(urls){
     if(!Array.isArray(urls)||!urls.length||urls.length>2000)throw Error('Choose an available album.');
     const files=urls.map(value=>{const url=new URL(value);if(url.protocol!=='mando:'||url.hostname!=='music')throw Error('Invalid track.');const file=allowedFiles.get(url.pathname.slice(1));if(!file)throw Error('The album is no longer available.');return file;});
@@ -131,13 +177,13 @@ async function main() {
       return new Response(response.body,{status:response.status,headers});
     } catch { return new Response('File unavailable',{status:404}); }
   });
-  window = new BrowserWindow({ width:1320,height:940,minWidth:800,minHeight:600,title:'Mando Play Music',backgroundColor:'#101310',show:false,icon:path.join(__dirname,'../build/icon.png'),webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true,backgroundThrottling:false} });
+  window = new BrowserWindow({ width:1320,height:940,minWidth:800,minHeight:600,title:'Mando Play Music',backgroundColor:'#101310',show:false,icon:path.join(__dirname,'../build/icon.png'),webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true,backgroundThrottling:false,autoplayPolicy:'no-user-gesture-required'} });
   window.webContents.setWindowOpenHandler(() => ({action:'deny'}));
   window.webContents.on('will-navigate', (event,url) => { if (url !== 'mando://app/index.html') event.preventDefault(); });
   window.webContents.session.setPermissionRequestHandler((contents,permission,callback) => callback(permission === 'fullscreen' && contents.getURL() === 'mando://app/index.html'));
   window.webContents.session.setPermissionCheckHandler((contents,permission) => permission === 'fullscreen' && contents?.getURL() === 'mando://app/index.html');
   Menu.setApplicationMenu(Menu.buildFromTemplate([
-    {label:'File',submenu:[{label:'Open music folder…',accelerator:'CmdOrCtrl+O',click:()=>command('open-folder')},{label:'Rescan music folder',accelerator:'F5',click:()=>command('rescan')},{type:'separator'},{role:'quit'}]},
+    {label:'File',submenu:[{label:'Open music folder…',accelerator:'CmdOrCtrl+O',click:()=>command('open-folder')},{label:'Import into library…',click:()=>command('import-library')},{label:'Rescan music folder',accelerator:'F5',click:()=>command('rescan')},{type:'separator'},{role:'quit'}]},
     {label:'Playback',submenu:[{label:'Play / Pause',accelerator:'MediaPlayPause',click:()=>command('play')},{label:'Next track',accelerator:'MediaNextTrack',click:()=>command('next')},{label:'Previous track',accelerator:'MediaPreviousTrack',click:()=>command('previous')}]},
     {label:'View',submenu:[{label:'Open visualizer window',accelerator:'CmdOrCtrl+Shift+V',click:()=>command('popout-visualizer')},{label:'Fullscreen visualizer',accelerator:'F11',click:()=>command('fullscreen')},{role:'resetZoom'},{role:'zoomIn'},{role:'zoomOut'}]},
     {label:'Help',submenu:[{label:'Keyboard shortcuts',click:()=>command('help')},{label:'About Mando Play Music',click:()=>dialog.showMessageBox(window,{type:'info',title:'Mando Play Music',message:`Mando Play Music ${app.getVersion()}`,detail:'Your music, in motion.\nLocal music playback and MilkDrop visuals powered by Butterchurn.'})}]}

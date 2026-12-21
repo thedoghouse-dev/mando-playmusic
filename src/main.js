@@ -1,3 +1,5 @@
+import { mountEqualizer } from './equalizer.js';
+import {showLibraryImport} from './import-library.js';
 import { showBulkCoverSearch } from './bulk-covers.js';
 import { showCoverSearch } from './cover-search.js';
 import {genreOptions,filterByGenre,matchesGenre} from '../shared/genres.js';
@@ -13,13 +15,13 @@ import '@fontsource/manrope/500.css';
 import '@fontsource/manrope/800.css';
 import { createIcons, icons } from 'lucide';
 import './style.css';
-import { AUDIO_EXTENSIONS, trackFromFile, formatTime, filterTracks, nextIndex, compareLibraryItems } from './library.js';
+import { AUDIO_EXTENSIONS, trackFromFile, formatTime, filterTracks, nextIndex, compareLibraryItems, shuffledTracks } from './library.js';
 const icon = name => `<i data-lucide="${name}" aria-hidden="true"></i>`;
 const $ = id => document.getElementById(id);
 const readSetting = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } };
 const save = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} };
 const state = { tracks: [], current: -1, view: 'all', query: '', genre:'', genreResults:[], albumId: null, albumSearch: '', queue: [], activePlaylistId: null, playlistId: null, playlists: normalizePlaylists(readSetting('mando-playlists-v1', [])), shuffle: false, repeat: false, favorites: new Set(readSetting('mando-favorites', [])), volume: readSetting('mando-volume', 0.75), preset: 0, auto: true, importing: false };
-let audioContext, source, visualizer, presets, presetNames = [], objectUrl, demo, demoNodes = [], frame, lastPreset = performance.now(), visualizerPromise;
+let audioContext, eq, visualizer, presets, presetNames = [], objectUrl, demo, demoNodes = [], frame, lastPreset = performance.now(), visualizerPromise;
 const audio = new Audio();
 // Native streams use mando://music, a different origin from mando://app.
 // Request CORS access before setting src so Web Audio can output their samples.
@@ -38,12 +40,13 @@ document.querySelector('#app').innerHTML = `
     <button class="nav-item" id="nav-visualizer">${icon('orbit')}<span>Visualizer</span><span class="tiny-dot"></span></button>
   </nav>
   <div class="sidebar-heading"><span>YOUR FOLDERS</span><button id="add-folder-small" class="icon-button" aria-label="Add music folder">${icon('plus')}</button></div>
+  <button id="import-library" class="secondary" hidden>Import into library</button>
   <button id="folder-entry" class="folder-entry">${icon('folder')}<span id="folder-name">No folder connected</span></button>
   <div class="sidebar-heading playlists-heading"><span>YOUR PLAYLISTS</span><button id="new-playlist-small" class="icon-button" aria-label="Create playlist">${icon('plus')}</button></div><div id="sidebar-playlists" class="sidebar-playlists"></div>
   <div class="sidebar-bottom"><span class="local-indicator"></span><div>Locally played. Yours forever.<small>Your music stays on your device.</small></div></div>
 </aside>
 <main>
-  <header><div class="breadcrumb">Your library <span>/</span> <strong id="breadcrumb">All music</strong></div><div class="header-right"><span class="local-badge">${icon('hard-drive')} LOCAL PLAYER</span><button class="icon-button" id="help" aria-label="Keyboard shortcuts and help">${icon('circle-help')}</button></div></header>
+  <header><div class="breadcrumb">Your library <span>/</span> <strong id="breadcrumb">All music</strong></div><div class="header-right"><span class="local-badge">${icon('hard-drive')} LOCAL PLAYER</span><button id="equalizer" class="icon-button" aria-label="Equalizer" aria-haspopup="dialog" title="Equalizer">${icon('sliders-vertical')} EQ</button><button class="icon-button" id="help" aria-label="Keyboard shortcuts and help">${icon('circle-help')}</button></div></header>
   <section class="page-heading"><div><div class="eyebrow">GOOD MUSIC. NO DISTRACTIONS.</div><h1 id="page-title">Your music, <span>in motion.</span></h1><p>A familiar feeling. A whole new frequency.</p></div><button class="primary" id="add-folder">${icon('folder-plus')} Open music folder</button></section>
   <section class="visualizer-panel" id="visualizer-panel" aria-label="Music visualizer">
     <canvas id="ambient"></canvas><iframe id="milkdrop" title="MilkDrop visualizer" sandbox="allow-scripts"></iframe><div class="visualizer-shade"></div>
@@ -71,6 +74,7 @@ document.querySelector('#app').innerHTML = `
 ${managerMarkup(icon)}
 <dialog id="help-dialog"><div class="dialog-heading"><h2>Make yourself at home.</h2><button id="close-help" class="icon-button" aria-label="Close help">${icon('x')}</button></div><p>Choose a music folder or drag audio files into this window. Subfolders are included. Files stay on your device.</p><dl><dt>Space</dt><dd>Play / pause</dd><dt>← / →</dt><dd>Seek 5 seconds</dd><dt>N / P</dt><dd>Next / previous visual preset</dd><dt>F</dt><dd>Fullscreen visualizer</dd><dt>/</dt><dd>Search your library</dd></dl><p class="help-note">Your chosen folder is remembered in the Windows app and rescanned at launch. Use File → Rescan music folder to refresh it. Artist, album, title, and cover artwork come from embedded tags. Missing tags use filenames and folders. Audio format support depends on the file codec.</p><button id="add-files" class="primary">${icon('file-audio')} Add individual files</button></dialog>
 <dialog id="playlist-dialog"><form id="playlist-form"><div class="dialog-heading"><h2 id="playlist-dialog-title">Create playlist</h2><button type="button" id="close-playlist-dialog" class="icon-button" aria-label="Close playlist dialog">${icon('x')}</button></div><p id="playlist-dialog-description"></p><label class="playlist-field" id="playlist-picker-label">Playlist<select id="playlist-picker" aria-label="Choose playlist"></select></label><label class="playlist-field" id="playlist-name-label">Name<input id="playlist-name" maxlength="120" autocomplete="off" placeholder="Give your playlist a name" aria-label="Playlist name"></label><p class="playlist-save-note">Saved automatically on this device.</p><div class="playlist-dialog-actions"><button type="button" id="cancel-playlist-dialog" class="secondary">Cancel</button><button type="submit" id="submit-playlist-dialog" class="primary">Create playlist</button></div></form></dialog>`;
+const equalizer = mountEqualizer($('equalizer'), readSetting('mando-eq-v1', null), settings => save('mando-eq-v1', settings));
 const visualManager=new VisualizationManager($('milkdrop'),{
  toast:message=>toast(message),icons:()=>refreshIcons(),ensureAudio:async()=>{await ensureAudio();await initVisualizer();},
  onCatalog:entries=>{presetNames=entries.map(e=>e.name);},
@@ -183,7 +187,12 @@ function updateNow() {
   refreshIcons();
 }
 async function ensureAudio() {
-  if (!audioContext) { audioContext = new AudioContext(); source = audioContext.createMediaElementSource(audio); source.connect(audioContext.destination); }
+  if (!audioContext) {
+    audioContext = new AudioContext();
+    eq = equalizer.createGraph(audioContext);
+    audioContext.createMediaElementSource(audio).connect(eq.input);
+    eq.output.connect(audioContext.destination);
+  }
   await audioContext.resume();
   // Visualizer failure must never prevent audio playback.
   initVisualizer();
@@ -192,7 +201,7 @@ async function initVisualizer() {
  if(visualizerPromise)return visualizerPromise;
  visualizerPromise=(async()=>{try{
   visualizer=await visualManager.start(audioContext);
-  visualManager.host.connectAudio(source);if(demo)visualManager.host.connectAudio(demo);
+  visualManager.host.connectAudio(eq.output);
  }catch(error){visualizerPromise=undefined;toast('Visualizer could not start: '+error.message);}})();
  return visualizerPromise;
 }
@@ -212,20 +221,24 @@ async function playTrack(index,queue = null,playlistId = null) {
   } catch (error) { if(error.name==='AbortError')return; toast(`Cannot play this file. Your browser may not support its codec. (${error.name})`); updateNow(); }
 }
 async function togglePlay() { if (demo) { stopDemo(); return; } if (!state.tracks.length) { toast('Open a music folder, or try the sound & visual demo.'); return; } if (audio.paused) { if(state.genre&&state.view!=='playlists'){const current=state.tracks[state.current],queue=playbackQueue();if(!current||!matchesGenre(current,state.genre)||queue.some(track=>!matchesGenre(track,state.genre)))return playGenreResults(state.shuffle);}
+if(state.current < 0 && !state.queue.length && !state.activePlaylistId) {
+  const queue=shuffledTracks(state.tracks);
+  return playTrack(state.tracks.indexOf(queue[0]),queue);
+}
 const queue=playbackQueue(); await playTrack(state.current < 0 ? state.tracks.indexOf(queue[0]) : state.current); } else audio.pause(); }
 function skip(direction) {
   const queue=playbackQueue();
   if(queue.length) {const index=queue.indexOf(state.tracks[state.current]);playTrack(state.tracks.indexOf(queue[nextIndex(queue.length,index,direction,state.shuffle)]));}
 }
-function stopDemo() { if (!demo) return; demoNodes.forEach(n => { try { n.stop(); } catch {} n.disconnect(); }); demoNodes = []; try { visualManager.host?.disconnectAudio(demo); } catch {} demo.disconnect(); demo = undefined; $('demo').innerHTML = `${icon('play')} Try a sound & visual demo`; updateNow(); }
+function stopDemo() { if (!demo) return; demoNodes.forEach(n => { try { n.stop(); } catch {} n.disconnect(); }); demoNodes = []; demo.disconnect(); demo = undefined; $('demo').innerHTML = `${icon('play')} Try a sound & visual demo`; updateNow(); }
 async function startDemo() {
   if (demo) { stopDemo(); return; }
   audio.pause();
   try {
-    await ensureAudio(); demo = audioContext.createGain(); demo.gain.value = state.volume * 0.25; demo.connect(audioContext.destination);
+    await ensureAudio(); demo = audioContext.createGain(); demo.gain.value = state.volume * 0.25; demo.connect(eq.input);
     // A quiet generated chord gives a real audio source to preview the reactive visualizer.
     [110,164.81,220,261.63,329.63].forEach((frequency,i) => { const oscillator = audioContext.createOscillator(); const gain = audioContext.createGain(); oscillator.type = i < 2 ? 'sine' : 'triangle'; oscillator.frequency.value = frequency; gain.gain.value = 0.16; oscillator.connect(gain); gain.connect(demo); oscillator.start(); demoNodes.push(oscillator); const lfo = audioContext.createOscillator(); const lfoGain = audioContext.createGain(); lfo.frequency.value = 0.45 + i * 0.17; lfoGain.gain.value = 0.1; lfo.connect(lfoGain); lfoGain.connect(gain.gain); lfo.start(); demoNodes.push(lfo); });
-    visualManager.host?.connectAudio(demo); updateNow(); toast('Playing a generated ambient chord. Press pause to stop.');
+    updateNow(); toast('Playing a generated ambient chord. Press pause to stop.');
   } catch { toast('Audio could not start. Try pressing Play again.'); }
 }
 async function rememberFolder(handle) { try { const db = await openDb(); await new Promise((resolve,reject) => { const tx = db.transaction('settings','readwrite'); tx.objectStore('settings').put(handle,'folder'); tx.oncomplete = resolve; tx.onerror = () => reject(tx.error); }); db.close(); } catch {} }
@@ -248,6 +261,8 @@ function importFiles(entries, name) {
   if(pending.length) readImportedTags(pending,generation);
 }
 ['add-folder','add-folder-small','empty-add'].forEach(id => $(id).onclick = chooseFolder);
+$('import-library').hidden=!window.mandoDesktop?.planImport;
+$('import-library').onclick=()=>{if(state.importing)return;showLibraryImport({onBusy:busy=>{state.importing=busy;},onImported:library=>importFiles(library.tracks.map(t=>({file:{name:t.name},path:t.path,url:t.url,metadata:t.metadata})),library.name),onArtwork:album=>{const urls=new Set(album.tracks.map(track=>track.url));for(const track of state.tracks)if(urls.has(track.url)&&track.artworkUrl)track.artworkUrl=track.artworkUrl.split('?')[0]+'?cover='+Date.now();renderLibrary();updateNow();}});};
 $('folder-entry').onclick = async () => { if (window.mandoDesktop) return loadNativeFolder(false); if (!rememberedFolder) return chooseFolder(); try { if (await rememberedFolder.requestPermission({mode:'read'}) === 'granted') await importHandle(rememberedFolder); else toast('Folder permission is needed to read your music.'); } catch { chooseFolder(); } };
 $('folder-input').onchange = e => importFiles([...e.target.files].map(file => ({file,path:file.webkitRelativePath || file.name})), e.target.files[0]?.webkitRelativePath.split('/')[0]);
 $('file-input').onchange = e => importFiles([...e.target.files].map(file => ({file,path:file.name})), 'Imported files');
@@ -312,7 +327,7 @@ function animate(time) {
   ctx.shadowBlur=0;ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';
 }
 const savedSort=readSetting('mando-library-sort','title');if(['title','artist','album','genre'].includes(savedSort))$('sort').value=savedSort;
-resize(); frame=requestAnimationFrame(animate); renderLibrary(); restoreFolder(); visualOutput.restore();
+resize(); frame=requestAnimationFrame(animate); renderLibrary(); const folderRestored=restoreFolder(); visualOutput.restore();
 window.addEventListener('pagehide',() => { visualOutput.dispose(); cancelAnimationFrame(frame); audio.pause(); stopDemo(); if(objectUrl) URL.revokeObjectURL(objectUrl); visualManager.host?.dispose();audioContext?.close(); });
 
 // Close dialogs consistently even when the search field has focus.
@@ -334,8 +349,26 @@ async function loadNativeFolder(choose) {
 }
 if (window.mandoDesktop) {
   document.title='Mando Play Music';
+  let externalPlayback=Promise.resolve();
+  window.mandoDesktop.onFiles(library=>{
+    externalPlayback=externalPlayback.then(async()=>{
+      if(!library.tracks.length){if(library.skipped)toast('The opened audio file is unavailable.');return;}
+      const opened=library.tracks.map(t=>applyMetadata({...trackFromFile({name:t.name},t.path),url:t.url},t.metadata));
+      const queue=opened.map(track=>{
+        const existing=state.tracks.find(item=>item.id.toLowerCase()===track.id.toLowerCase());
+        if(existing)return existing;
+        state.tracks.push(track);return track;
+      });
+      state.query='';state.genre='';$('search').value='';
+      setView('all');
+      await playTrack(state.tracks.indexOf(queue[0]),queue);
+      if(library.skipped)toast('Some opened audio files were unavailable.');
+    }).catch(error=>toast('Could not open audio: '+error.message));
+  });
+  folderRestored.finally(()=>window.mandoDesktop.filesReady());
   window.mandoDesktop.onCommand(command => {
     if(command==='open-folder') chooseFolder();
+    else if(command==='import-library') $('import-library').click();
     else if(command==='rescan') loadNativeFolder(false);
     else if(command==='play') togglePlay();
     else if(command==='next') skip(1);
