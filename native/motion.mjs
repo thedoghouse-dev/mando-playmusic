@@ -54,7 +54,7 @@ try{
   report.push([i,frame.rate,frame.dt,event,blending,frame.sha,hash].join(','));
  }
  console.log({matches,frames:frames.length,blends,changes:frames.flatMap((f,i)=>f.source?[i]:[])});
- fs.writeFileSync('../release/Mando-Play-Music-Native-0.9.0-Live.csv',report.join('\n')+'\n');
+ fs.writeFileSync('../release/Mando-Play-Music-Native-0.9.1-Live.csv',report.join('\n')+'\n');
  assert.equal(matches,frames.length);
  assert.ok(blends && frames.some(f=>f.source&&!f.trusted) && frames.some(f=>f.source&&!f.blend));
  assert.ok(frames.some(f=>f.pcm.some(v=>v!==128)));

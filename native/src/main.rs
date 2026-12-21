@@ -61,7 +61,9 @@ struct Player {
     eq: bool,
     focus: bool,
     muted: bool,
-    initial: Option<PathBuf>,
+    startup_files: Vec<PathBuf>,
+    unshuffled: Option<Vec<PathBuf>>,
+    manage_sources: bool,
 }
 impl Player {
     fn new(
@@ -92,12 +94,6 @@ impl Player {
             prefs.studio.pos = windows::display_position(prefs.studio.pos);
         }
 
-        let initial = files.iter().find(|p| p.is_file()).cloned();
-        for f in files {
-            if !prefs.roots.contains(&f) {
-                prefs.roots.push(f);
-            }
-        }
         let loading = Some(scan(prefs.roots.clone()));
         let controls = Shared::default();
         if prefs.enabled {
@@ -134,7 +130,9 @@ impl Player {
             eq: false,
             focus: false,
             muted: false,
-            initial,
+            startup_files: files,
+            unshuffled: None,
+            manage_sources: false,
         }
     }
     fn save(&mut self) {
@@ -172,6 +170,58 @@ impl Player {
             self.dirty = false;
         }
     }
+    // Explorer requests are temporary. Only explicitly supplied directories
+    // join the saved roots, preserving command-line folder support.
+    fn poll_open(&mut self, ctx: &Context) -> bool {
+        let mut paths = std::mem::take(&mut self.startup_files);
+        if let Some(forwarded) = self.instance.poll() {
+            ctx.send_viewport_cmd(ViewportCommand::Minimized(false));
+            ctx.send_viewport_cmd(ViewportCommand::Focus);
+            paths.extend(forwarded);
+        }
+        if paths.is_empty() {
+            return false;
+        }
+        let (folders, mut files): (Vec<_>, Vec<_>) = paths.into_iter().partition(|p| p.is_dir());
+        if !folders.is_empty() {
+            self.rescan(folders);
+        }
+        let mut seen = std::collections::HashSet::new();
+        files.retain(|p| library::is_audio_path(p) && p.is_file() && seen.insert(p.clone()));
+        if files.is_empty() {
+            return false;
+        }
+        self.active_list = None;
+        self.unshuffled = self.prefs.shuffle.then(|| files.clone());
+        self.queue = files;
+        self.cursor = 0;
+        if self.prefs.shuffle {
+            self.queue[1..].shuffle(&mut rand::thread_rng());
+        }
+        true
+    }
+
+    fn toggle_shuffle(&mut self) {
+        self.prefs.shuffle = !self.prefs.shuffle;
+        self.dirty = true;
+        if self.queue.is_empty() {
+            return;
+        }
+        if self.prefs.shuffle {
+            self.unshuffled = Some(self.queue.clone());
+            self.queue[self.cursor + 1..].shuffle(&mut rand::thread_rng());
+        } else if let Some(order) = self.unshuffled.take() {
+            let current = &self.queue[self.cursor];
+            self.cursor = order.iter().position(|p| p == current).unwrap_or(0);
+            self.queue = order;
+        }
+    }
+
+    fn remove_source(&mut self, index: usize) {
+        self.prefs.roots.remove(index);
+        self.rescan(vec![]);
+    }
+
     fn rescan(&mut self, paths: Vec<PathBuf>) {
         for p in paths {
             if !self.prefs.roots.contains(&p) {
@@ -231,6 +281,7 @@ impl Player {
         if rows.is_empty() {
             return;
         }
+        self.unshuffled = None;
         self.active_list = match &self.view {
             View::Playlist(name) if self.query.is_empty() && self.genre.is_empty() => {
                 Some(name.clone())
@@ -240,6 +291,7 @@ impl Player {
         self.queue = rows.iter().map(|&i| self.tracks[i].path.clone()).collect();
         self.cursor = index;
         if self.prefs.shuffle {
+            self.unshuffled = Some(self.queue.clone());
             self.queue.swap(0, index);
             self.queue[1..].shuffle(&mut rand::thread_rng());
             self.cursor = 0;
@@ -340,6 +392,7 @@ impl Player {
                     self.controls.clone(),
                 ));
                 self.queue.clear();
+                self.unshuffled = None;
                 self.active_list = None;
                 self.cover = None;
                 self.sink = Some(sink);
@@ -355,9 +408,12 @@ impl Player {
         if self.queue.is_empty() {
             return;
         }
+        self.move_cursor(back);
+        self.play(ctx);
+    }
+    fn move_cursor(&mut self, back: bool) {
         let n = self.queue.len();
         self.cursor = (self.cursor + if back { n - 1 } else { 1 }) % n;
-        self.play(ctx);
     }
     fn toggle(&mut self, ctx: &Context) {
         if let Some(s) = &self.sink {
@@ -408,13 +464,8 @@ impl eframe::App for Player {
             self.media = keys;
         }
         ctx.request_repaint_after(Duration::from_millis(250));
-        if let Some(files) = self.instance.poll() {
-            ctx.send_viewport_cmd(ViewportCommand::Minimized(false));
-            ctx.send_viewport_cmd(ViewportCommand::Focus);
-            if !files.is_empty() {
-                self.initial = files.iter().find(|p| p.is_file()).cloned();
-                self.rescan(files);
-            }
+        if self.poll_open(ctx) {
+            self.play(ctx);
         }
         let paths = ctx.input(|i| {
             i.raw
@@ -431,11 +482,6 @@ impl eframe::App for Player {
                 self.tracks = tracks;
                 self.thumbs = Default::default();
                 self.loading = None;
-                if let Some(path) = self.initial.take() {
-                    if let Some(i) = self.tracks.iter().position(|t| t.path == path) {
-                        self.start(ctx, (0..self.tracks.len()).collect(), i);
-                    }
-                }
             } else {
                 ctx.request_repaint_after(Duration::from_millis(100));
             }
@@ -650,4 +696,122 @@ fn main() -> eframe::Result {
             )))
         }),
     )
+}
+
+#[cfg(test)]
+mod library_tests {
+    use super::*;
+    use std::fs;
+
+    fn with_player(test: impl FnOnce(&mut Player, &Context, &[PathBuf])) {
+        let dir = std::env::temp_dir().join(format!("mando-queue-{}", rand::random::<u128>()));
+        let root = dir.join("library");
+        fs::create_dir_all(&root).unwrap();
+        let files = [dir.join("Z.opus"), root.join("A.opus"), dir.join("B.OPUS")];
+        for path in files.iter().chain([root.join("unrelated.opus")].iter()) {
+            fs::write(path, include_bytes!("../tests/fixtures/tone.opus")).unwrap();
+        }
+        let config = dir.join("settings.json");
+        Settings {
+            roots: vec![root],
+            ..Default::default()
+        }
+        .save(&config)
+        .unwrap();
+        let ctx = Context::default();
+        let instance = instance::Instance::claim(&dir, &[]).unwrap().unwrap();
+        let mut player = Player::new(&ctx, instance, config, files.to_vec());
+        test(&mut player, &ctx, &files);
+        drop(player);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    fn finish_scan(p: &mut Player) {
+        p.tracks = p
+            .loading
+            .take()
+            .unwrap()
+            .recv_timeout(Duration::from_secs(5))
+            .unwrap();
+    }
+
+    #[test]
+    fn startup_opens_only_selected_files_before_scan_and_keeps_roots() {
+        with_player(|p, ctx, files| {
+            assert!(p.poll_open(ctx));
+            assert_eq!(p.queue, files);
+            finish_scan(p);
+            assert_eq!(p.tracks.len(), 2);
+            assert!(!p.poll_open(ctx));
+            p.move_cursor(true);
+            assert_eq!(p.queue[p.cursor], files[2]);
+            p.move_cursor(false);
+            p.move_cursor(false);
+            assert_eq!(p.queue[p.cursor], files[1]);
+            p.now = Some(Track::read(files[1].clone()));
+            p.toggle_shuffle();
+            p.toggle_shuffle();
+            assert_eq!(p.queue, files);
+            assert_eq!(p.cursor, 1);
+            p.prefs.volume = 0.3;
+            p.save();
+            let saved = Settings::load(&p.config);
+            assert_eq!(saved.volume, 0.3);
+            assert_eq!(saved.roots, [files[1].parent().unwrap()]);
+        });
+    }
+
+    #[test]
+    fn forwarded_selection_replaces_playlist_without_changing_filters() {
+        with_player(|p, ctx, files| {
+            finish_scan(p);
+            assert!(p.poll_open(ctx));
+            p.active_list = Some("Old playlist".into());
+            p.query = "filter".into();
+            p.prefs.shuffle = true;
+            let request = [
+                files[2].clone(),
+                files[0].clone(),
+                files[2].clone(),
+                p.config.clone(),
+            ];
+            assert!(
+                instance::Instance::claim(p.config.parent().unwrap(), &request)
+                    .unwrap()
+                    .is_none()
+            );
+            std::thread::sleep(Duration::from_millis(275));
+            assert!(p.poll_open(ctx));
+            assert!(p.active_list.is_none());
+            assert_eq!(p.query, "filter");
+            assert!(p.loading.is_none());
+            p.toggle_shuffle();
+            assert_eq!(p.queue, request[..2]);
+            assert_eq!(p.cursor, 0);
+            p.save();
+            assert_eq!(
+                Settings::load(&p.config).roots,
+                [files[1].parent().unwrap()]
+            );
+        });
+    }
+
+    #[test]
+    fn removing_a_saved_source_preserves_files_and_playlists() {
+        with_player(|p, _, files| {
+            finish_scan(p);
+            p.rescan(vec![files[0].clone()]);
+            finish_scan(p);
+            assert_eq!(p.tracks.len(), 3);
+            p.prefs.lists.insert("Keep".into(), vec![files[0].clone()]);
+            p.remove_source(1);
+            finish_scan(p);
+            p.save();
+            assert_eq!(p.tracks.len(), 2);
+            assert!(files[0].exists());
+            let saved = Settings::load(&p.config);
+            assert_eq!(saved.lists["Keep"], files[..1]);
+            assert_eq!(saved.roots.len(), 1);
+        });
+    }
 }

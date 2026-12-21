@@ -113,6 +113,31 @@ impl Player {
                     });
                 });
             });
+        let mut remove = None;
+        Window::new("Library sources")
+            .open(&mut self.manage_sources)
+            .default_width(480.)
+            .show(ctx, |ui| {
+                ui.label(
+                    "Removing a source stops scanning it. Files on disk and playlists stay intact.",
+                );
+                if self.prefs.roots.is_empty() {
+                    ui.label("No saved files or folders.");
+                }
+                ScrollArea::vertical().max_height(320.).show(ui, |ui| {
+                    for (i, path) in self.prefs.roots.iter().enumerate() {
+                        ui.horizontal(|ui| {
+                            if ui.button("Remove").clicked() {
+                                remove = Some(i);
+                            }
+                            ui.add(Label::new(path.display().to_string()).wrap());
+                        });
+                    }
+                });
+            });
+        if let Some(i) = remove {
+            self.remove_source(i);
+        }
         if !self.focus {
             SidePanel::left("nav")
                 .exact_width(186.)
@@ -171,8 +196,9 @@ impl Player {
                         });
                     ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
                         ui.label(small(format!(
-                            "{} tracks  /  Native Rust",
-                            self.tracks.len()
+                            "{} track{}  /  Native Rust",
+                            self.tracks.len(),
+                            if self.tracks.len() == 1 { "" } else { "s" }
                         )));
                         if ui.button("Spatial audio").clicked() {
                             self.tracking.open = true;
@@ -180,9 +206,22 @@ impl Player {
                         if ui.button("Import into library").clicked() {
                             self.import.open = true;
                         }
-                        if ui.button("Rescan library").clicked() {
-                            self.rescan(vec![]);
-                        }
+                        ui.horizontal(|ui| {
+                            if ui
+                                .button("Rescan")
+                                .on_hover_text("Rescan library (F5)")
+                                .clicked()
+                            {
+                                self.rescan(vec![]);
+                            }
+                            if ui
+                                .button("Sources")
+                                .on_hover_text("Manage library sources")
+                                .clicked()
+                            {
+                                self.manage_sources = true;
+                            }
+                        });
                         if ui.button("Add files").clicked() {
                             if let Some(files) = rfd::FileDialog::new().pick_files() {
                                 self.rescan(files);
@@ -456,9 +495,15 @@ impl Player {
         let w = (ui.available_width() - if reorder.is_some() { 220. } else { 190. }) / 3.;
         ui.horizontal(|ui| {
             if ui.add(action("Play all")).clicked() {
+                self.dirty |= self.prefs.shuffle;
+                self.prefs.shuffle = false;
                 start = Some(0);
             }
-            ui.label(small(format!("{} songs", rows.len())));
+            ui.label(small(format!(
+                "{} song{}",
+                rows.len(),
+                if rows.len() == 1 { "" } else { "s" }
+            )));
             if matches!(self.view, View::Playlist(_)) {
                 ui.label(small(if reorder.is_some() {
                     "Drag handles to reorder"
@@ -688,19 +733,7 @@ impl Transport for Ui {
         self.horizontal(|ui| {
             ui.add_space(((ui.available_width() - 358.) / 2.).max(0.));
             if ui.selectable_label(p.prefs.shuffle, "Shuffle").clicked() {
-                p.prefs.shuffle = !p.prefs.shuffle;
-                p.dirty = true;
-                if !p.queue.is_empty() {
-                    if p.prefs.shuffle {
-                        p.queue[p.cursor + 1..].shuffle(&mut rand::thread_rng());
-                    } else if let Some(t) = &p.now {
-                        let rows = p.visible();
-                        if let Some(pos) = rows.iter().position(|&i| p.tracks[i].path == t.path) {
-                            p.queue = rows.iter().map(|&i| p.tracks[i].path.clone()).collect();
-                            p.cursor = pos;
-                        }
-                    }
-                }
+                p.toggle_shuffle();
             }
             if ui.button("Prev").clicked() {
                 p.advance(ctx, true);

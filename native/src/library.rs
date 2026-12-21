@@ -212,28 +212,7 @@ pub fn scan(roots: Vec<PathBuf>) -> mpsc::Receiver<Vec<Track>> {
                 .filter(|e| e.file_type().is_file())
             {
                 let path = entry.into_path();
-                if matches!(
-                    path.extension()
-                        .unwrap_or_default()
-                        .to_string_lossy()
-                        .to_lowercase()
-                        .as_str(),
-                    "mp3"
-                        | "wav"
-                        | "ogg"
-                        | "flac"
-                        | "m4a"
-                        | "aac"
-                        | "mp4"
-                        | "aif"
-                        | "aiff"
-                        | "oga"
-                        | "opus"
-                        | "webm"
-                        | "mka"
-                        | "caf"
-                ) && paths.insert(path.clone())
-                {
+                if is_audio_path(&path) && paths.insert(path.clone()) {
                     tracks.push(Track::read(path));
                 }
             }
@@ -250,4 +229,28 @@ pub fn scan(roots: Vec<PathBuf>) -> mpsc::Receiver<Vec<Track>> {
         let _ = tx.send(tracks);
     });
     rx
+}
+
+pub fn is_audio_path(path: &Path) -> bool {
+    matches!(
+        path.extension()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .to_lowercase()
+            .as_str(),
+        "mp3"
+            | "wav"
+            | "ogg"
+            | "flac"
+            | "m4a"
+            | "aac"
+            | "mp4"
+            | "aif"
+            | "aiff"
+            | "oga"
+            | "opus"
+            | "webm"
+            | "mka"
+            | "caf"
+    )
 }

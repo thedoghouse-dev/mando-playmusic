@@ -1,10 +1,18 @@
-# Mando Play Music Native 0.9.0
+# Mando Play Music Native 0.9.1
 
 Use the Windows x64 standalone executable or run the per-user installer. Both use the same native profile at `%LOCALAPPDATA%\MandoNative`. This profile is separate from the Electron app. Previous native playlists, EQ and favorites stay in settings.json. The installer adds Start menu and desktop shortcuts and registers an Open with option. It leaves the default player unchanged. Uninstalling preserves the profile.
 
 ## Listen and organize
 
 Add folders, drop local files, use Windows Open with, or start the generated demo. Opening another file while Native runs forwards it to the same player. Choose a track title to play, an artist to search or an album to browse. Sort by artist, title, album, genre or duration. Play all and Shuffle play use the filtered list. Repeat loops the current track.
+
+### Library sources and playback in 0.9.1
+
+**Open with** starts a temporary queue of the selected audio files, including when Native is already running. Next and Previous stay within that selection. Opening a file this way leaves saved library sources unchanged. Turning shuffle off restores the queue's original order even after you browse elsewhere. **Play all** starts in displayed order and turns shuffle off.
+
+Use **Add files**, **Add folder** or drag and drop to save sources. Open **Sources** next to **Rescan** to remove an individual file or folder added by an earlier version. Removing a source leaves files on disk, playlist entries and favorites intact. A track remains in the library if another source includes it.
+
+### Supported audio
 
 Native plays Opus in Ogg and WebM and Vorbis in WebM. Set your Windows default device to quad, 5.1 or 7.1 before starting playback to hear matching surround files in standard Windows speaker order. A 7.1 output also accepts 5.1. Other surround layouts are mixed to stereo or mono, including the center, bass and rear channels. Video tracks are ignored. Seeking and EQ work without an external decoder or FFmpeg installation.
 
@@ -60,7 +68,7 @@ Choose **Native (Lactea)** for rendering without WebView2. The choice is saved. 
 
 Live Butterchurn uses the latest 1,024 post-EQ stereo frames resampled to the output device rate. Mono is mixed before byte conversion. Pause sends silence. The renderer follows elapsed frame time and preserves feedback during cuts, blends and texture changes. Sensitivity adjusts beat detection in this mode. On beat uses bass energy up to 300 Hz and waits up to three seconds past the interval. New profiles use two-second MilkDrop blends.
 
-To add the optional 160-preset collection, choose **Visuals → Import preset or ZIP** and select Mando-Play-Music-Native-0.9.0-MilkDrop.zip. The archive contains source paths and upstream licensing notes. It stays separate from both Windows executables.
+To add the optional 160-preset collection, choose **Visuals → Import preset or ZIP** and select Mando-Play-Music-Native-0.9.0-MilkDrop.zip (or a newer collection). The archive contains source paths and upstream licensing notes. It stays separate from both Windows executables.
 
 The local reference check compared RGB values on frame six at 320 × 180, 30 fps, with a fixed seed, synthetic stereo input, loaded textures and zero blend. WebView2 matched all 455 bundled catalog frames and ten additional import cases covering five raw third-party presets and their JSON conversions. Lactea matched 10 of the 455 bundled frames. This does not establish pixel equality for arbitrary files, GPUs, runtime versions or live audio sequences.
 

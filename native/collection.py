@@ -18,7 +18,7 @@ for file in archive.infolist():
         groups.setdefault(path.split("/")[0], []).append(path)
 paths = [files[(2*i+1)*len(files)//32] for files in groups.values() for i in range(16)]
 final = "--package" in sys.argv
-dest = Path("../release/Mando-Play-Music-Native-0.9.0")
+dest = Path("../release/Mando-Play-Music-Native-0.9.1")
 pack = Path(str(dest)+"-MilkDrop.zip") if final else folder/"sample.zip"
 rows = []
 if final:
